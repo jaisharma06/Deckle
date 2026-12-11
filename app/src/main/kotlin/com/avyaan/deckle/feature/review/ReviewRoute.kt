@@ -273,6 +273,7 @@ private fun Controls(state: ReviewUiState, onEvent: (ReviewEvent) -> Unit, onTic
                     onPreview = { onEvent(ReviewEvent.AdjustPreview(it)) },
                     onCommit = { onEvent(ReviewEvent.AdjustCommit(it)) },
                     onDetent = onTick,
+                    contentColor = Color.White,
                 )
             }
         }

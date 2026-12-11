@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -131,12 +133,16 @@ fun AdjustPanel(
     onCommit: (Adjustments) -> Unit,
     onDetent: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Label and value colour. Pass a light colour on dark chrome; there is no Surface here to set it. */
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     var brightness by remember(value.brightness) { mutableFloatStateOf(value.brightness) }
     var contrast by remember(value.contrast) { mutableFloatStateOf(value.contrast) }
     Column(modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
-        AdjustSlider(R.string.adjust_brightness, brightness, { brightness = it; onPreview(Adjustments(it, contrast)) }, { onCommit(Adjustments(brightness, contrast)) }, onDetent)
-        AdjustSlider(R.string.adjust_contrast, contrast, { contrast = it; onPreview(Adjustments(brightness, it)) }, { onCommit(Adjustments(brightness, contrast)) }, onDetent)
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            AdjustSlider(R.string.adjust_brightness, brightness, { brightness = it; onPreview(Adjustments(it, contrast)) }, { onCommit(Adjustments(brightness, contrast)) }, onDetent)
+            AdjustSlider(R.string.adjust_contrast, contrast, { contrast = it; onPreview(Adjustments(brightness, it)) }, { onCommit(Adjustments(brightness, contrast)) }, onDetent)
+        }
         TextButton(
             onClick = { brightness = 0f; contrast = 0f; onCommit(Adjustments.NEUTRAL) },
             enabled = brightness != 0f || contrast != 0f,

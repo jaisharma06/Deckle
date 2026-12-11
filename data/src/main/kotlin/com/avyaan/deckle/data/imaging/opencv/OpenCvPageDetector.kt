@@ -45,7 +45,7 @@ public class OpenCvPageDetector @Inject constructor(
             val luma = Mat(frame.height, frame.width, CvType.CV_8UC1, frame.buffer, frame.rowStride.toLong()).track()
             val small = resizeToLongEdge(luma, DetectionTuning.ANALYSIS_LONG_EDGE_PX)
             val upright = rotateUpright(small, frame.rotationDegrees)
-            findQuad(upright)
+            findQuad(upright, diagnose = shouldDiagnose())
         }
     } catch (e: Exception) {
         logger.warn(TAG, "Live detection failed", e)
@@ -65,7 +65,7 @@ public class OpenCvPageDetector @Inject constructor(
         }
     }
 
-    private fun MatScope.findQuad(grey: Mat): Quad? {
+    private fun MatScope.findQuad(grey: Mat, diagnose: Boolean = false): Quad? {
         val w = grey.cols()
         val h = grey.rows()
         val blurred = mat().also { Imgproc.GaussianBlur(grey, it, Size(5.0, 5.0), 0.0) }
@@ -75,7 +75,10 @@ public class OpenCvPageDetector @Inject constructor(
 
         var best: Quad? = null
         var bestScore = 0f
+        val seen = if (diagnose) ArrayList<String>() else null // TEMP-DIAG
+        var view = -1
         for (edges in edgeViews(flat)) {
+            view++
             val contours = ArrayList<MatOfPoint>()
             Imgproc.findContours(dilated(edges, 3), contours, mat(), Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
             contours.forEach { it.track() }
@@ -87,16 +90,30 @@ public class OpenCvPageDetector @Inject constructor(
                 val area = QuadGeometry.areaFraction(quad)
                 if (area > MAX_AREA_FRACTION || !QuadRules.isPlausiblePage(quad, aspect = w.toFloat() / h)) continue
                 val onEdges = support.of(quad)
+                val score = onEdges * (AREA_BIAS + area)
+                seen?.add("%.2f|v%d a=%.2f e=%.2f %s".format(score, view, area, onEdges, quad.corners.joinToString(" ") { "%.2f,%.2f".format(it.x, it.y) }))
                 if (onEdges < DetectionTuning.MIN_EDGE_SUPPORT) continue
                 // Mostly edge support; area breaks ties in favour of the whole page over a panel inside it.
-                val score = onEdges * (AREA_BIAS + area)
                 if (score > bestScore) {
                     best = quad
                     bestScore = score
                 }
             }
         }
+        if (seen != null) { // TEMP-DIAG: numbers only, never pixels
+            android.util.Log.i(DIAG, "frame %dx%d won=%s".format(w, h, best?.corners?.joinToString(" ") { "%.2f,%.2f".format(it.x, it.y) }))
+            seen.sortedByDescending { it.substringBefore('|').toFloat() }.take(6).forEach { android.util.Log.i(DIAG, "  " + it) }
+        }
         return best
+    }
+
+    // TEMP-DIAG: about 3 frames a second.
+    private var diagAt = 0L
+    private fun shouldDiagnose(): Boolean {
+        val now = System.nanoTime()
+        if (now - diagAt < 300_000_000L) return false
+        diagAt = now
+        return true
     }
 
     private fun MatScope.edgeViews(flat: Mat): Sequence<Mat> = sequence {
@@ -189,6 +206,7 @@ public class OpenCvPageDetector @Inject constructor(
 
     private companion object {
         const val TAG = "Detector"
+        const val DIAG = "DeckleDiag" // TEMP-DIAG
         const val MAX_CANDIDATES = 10
 
         /** A quad filling the whole frame is the frame itself, not a page. */

@@ -1,5 +1,11 @@
 package com.avyaan.deckle.feature.about
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -73,6 +79,16 @@ fun AboutRoute(onBack: () -> Unit) {
             Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.outline)
             Spacer(Modifier.height(Spacing.l))
             OutlinedButton(onClick = { showLicences = true }) { Text(stringResource(R.string.about_licenses)) }
+            Spacer(Modifier.height(Spacing.s))
+            val context = LocalContext.current
+            OutlinedButton(onClick = { openFeedbackPage(context) }) { Text(stringResource(R.string.about_feedback)) }
+            Text(
+                stringResource(R.string.about_feedback_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
             Spacer(Modifier.height(Spacing.xxl))
         }
     }
@@ -80,6 +96,31 @@ fun AboutRoute(onBack: () -> Unit) {
         ModalBottomSheet(onDismissRequest = { showLicences = false }) { LicencesText() }
     }
 }
+
+/**
+ * Opens the website's feedback form in the browser with this app's version and the phone model filled in
+ * (the visitor can still edit both). Deckle has no internet permission; the browser does the sending.
+ */
+private fun openFeedbackPage(context: Context) {
+    val uri = Uri.parse(FEEDBACK_URL).buildUpon()
+        .appendQueryParameter("v", BuildConfig.VERSION_NAME)
+        .appendQueryParameter("device", phoneModel())
+        .build()
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.about_feedback_no_browser, Toast.LENGTH_LONG).show()
+    }
+}
+
+/** "OnePlus CPH2487": the maker once, then the model. */
+private fun phoneModel(): String {
+    val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+    val model = Build.MODEL
+    return (if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model").take(60)
+}
+
+private const val FEEDBACK_URL = "https://jaisharma06.github.io/Deckle/feedback/"
 
 /** Bundled notices (assets/licenses). No oss-licenses plugin: it would pull in Play Services. */
 @Composable

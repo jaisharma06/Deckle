@@ -1,6 +1,6 @@
 # Privacy Policy: Deckle
 
-_Last updated: 12 November 2026_
+_Last updated: 16 November 2026_
 
 Deckle is a document scanner from Avyaan Studios. This policy explains what happens to your information when you use it.
 
@@ -30,7 +30,7 @@ None of this leaves your device unless you export or share it yourself, for exam
 - No accounts or sign-in.
 - No analytics, crash reporting, advertising or tracking SDKs.
 - No advertising ID.
-- No cloud sync or backups to our servers. We don't have servers.
+- No cloud sync or backups to our servers. The app talks to no server at all.
 
 ## Deleting your data
 
@@ -43,6 +43,10 @@ Deckle does not knowingly collect information from anyone, including children un
 ## Changes
 
 If this policy changes, the new version will be published at this address with a new "last updated" date.
+
+## Feedback page (website only)
+
+The feedback page at <https://jaisharma06.github.io/Deckle/feedback/> is separate from the app. If you send feedback there, what you type (your message, the topic, and, only if you fill them in, a rating, app version, phone model and email address) is stored in a Google Firebase (Cloud Firestore) database so we can read it. Your email is used only to reply to you. Feedback is not public, not shared with anyone, and not used for advertising. To have your feedback deleted, open an issue at the address below and tell us roughly when you sent it.
 
 ## Contact
 

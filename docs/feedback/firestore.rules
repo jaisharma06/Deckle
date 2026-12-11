@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Deckle feedback page (jaisharma06.github.io/Deckle/feedback/).
+// Paste into Firebase console → Firestore Database → Rules, then Publish.
+// The page may only ADD feedback. Nobody can read, change or delete it from the web;
+// you read it in the Firebase console, which these rules don't affect.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /feedback/{id} {
+      allow read, update, delete: if false;
+      allow create: if isValidFeedback(request.resource.data);
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidFeedback(d) {
+      return d.keys().hasAll(['kind', 'message', 'createdAt'])
+        && d.keys().hasOnly(['kind', 'message', 'createdAt', 'rating', 'version', 'device', 'email'])
+        && d.kind in ['bug', 'idea', 'praise', 'other']
+        && d.message is string && d.message.size() >= 3 && d.message.size() <= 2000
+        && d.createdAt == request.time
+        && (!('rating' in d) || (d.rating is int && d.rating >= 1 && d.rating <= 5))
+        && (!('version' in d) || (d.version is string && d.version.size() <= 20))
+        && (!('device' in d) || (d.device is string && d.device.size() <= 60))
+        && (!('email' in d) || (d.email is string && d.email.size() <= 200
+              && d.email.matches('^[^@\\s]+@[^@\\s]+[.][^@\\s]+$')));
+    }
+  }
+}

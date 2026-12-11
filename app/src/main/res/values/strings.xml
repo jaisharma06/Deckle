@@ -286,6 +286,9 @@
     <string name="settings_clear_cache_desc">Removes temporary files. Your scans are never touched.</string>
     <string name="settings_cache_cleared">Cache cleared</string>
     <string name="settings_about">About Deckle</string>
+    <string name="about_feedback">Send feedback</string>
+    <string name="about_feedback_note">Opens our feedback page in your browser, with your app version and phone model filled in.</string>
+    <string name="about_feedback_no_browser">No browser found to open the feedback page</string>
 
     <!-- About -->
     <string name="about_headline">Your scans stay on this phone.</string>
