@@ -21,8 +21,12 @@ class DetectionAnalyzer(
         image.use {
             val y = it.planes[0]
             val rotation = it.imageInfo.rotationDegrees
-            val frame = LumaFrame(y.buffer, it.width, it.height, y.rowStride, rotation)
-            val (w, h) = PreviewMapping.uprightSize(it.width, it.height, rotation)
+            // Only the ViewPort's crop is on screen. The buffer can be larger, and quads normalised to the whole
+            // buffer would then be drawn shifted and scaled.
+            val crop = it.cropRect
+            val visible = y.buffer.duplicate().apply { position(crop.top * y.rowStride + crop.left) }.slice()
+            val frame = LumaFrame(visible, crop.width(), crop.height(), y.rowStride, rotation)
+            val (w, h) = PreviewMapping.uprightSize(crop.width(), crop.height(), rotation)
             onResult(DetectionResult(detector.detect(frame), w, h))
         }
     }

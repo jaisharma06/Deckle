@@ -3,11 +3,11 @@ package com.avyaan.deckle.domain.geometry
 /** Every detection number from the requirements, named once. */
 public object DetectionTuning {
     /**
-     * Reject quads smaller than 7 % of the frame. The spec's 20 % missed receipts and pages held at arm's
-     * length; the detector's edge-support check now does the job of rejecting stray shapes (measured on the
-     * on-device corpus, see DetectorCorpusTest).
+     * Reject quads smaller than 4.5 % of the frame. The spec's 20 % missed receipts and pages held at arm's
+     * length, and 7 % missed a pocket book on a table (about 5.5 %), leaving table patches and shadows to win.
+     * The edge-support checks do the job of rejecting stray shapes.
      */
-    public const val MIN_AREA_FRACTION: Float = 0.07f
+    public const val MIN_AREA_FRACTION: Float = 0.045f
 
     /** Reject quads whose opposite sides differ by more than 4:1. */
     public const val MAX_OPPOSITE_SIDE_RATIO: Float = 4f
@@ -15,8 +15,11 @@ public object DetectionTuning {
     /** approxPolyDP epsilon = 2 % of contour arc length; coarser steps are tried when that gives more than four corners. */
     public const val APPROX_EPSILON_FRACTION: Double = 0.02
 
-    /** A detected outline must lie on image edges along at least this fraction of its length. */
-    public const val MIN_EDGE_SUPPORT: Float = 0.55f
+    /** A detected outline must lie on image edges along at least this fraction of its length… */
+    public const val MIN_EDGE_SUPPORT: Float = 0.75f
+
+    /** …and no single side may fall below this: three good sides must not carry one drawn across nothing. */
+    public const val MIN_SIDE_SUPPORT: Float = 0.5f
 
     /** Stability gate: last five detections… */
     public const val STABILITY_WINDOW: Int = 5

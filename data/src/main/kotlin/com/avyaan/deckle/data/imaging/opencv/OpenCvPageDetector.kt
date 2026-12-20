@@ -8,6 +8,7 @@ import com.avyaan.deckle.domain.geometry.PointN
 import com.avyaan.deckle.domain.geometry.Quad
 import com.avyaan.deckle.domain.geometry.QuadGeometry
 import com.avyaan.deckle.domain.geometry.QuadRules
+import com.avyaan.deckle.domain.geometry.SideFit
 import com.avyaan.deckle.domain.imaging.LumaFrame
 import com.avyaan.deckle.domain.imaging.PageDetector
 import javax.inject.Inject
@@ -83,20 +84,22 @@ public class OpenCvPageDetector @Inject constructor(
             Imgproc.findContours(dilated(edges, 3), contours, mat(), Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
             contours.forEach { it.track() }
             for (contour in contours.sortedByDescending { Imgproc.contourArea(it) }.take(MAX_CANDIDATES)) {
-                val corners = fourCorners(contour) ?: continue
-                val quad = CornerOrdering.order(
-                    corners.map { PointN((it.x / w).toFloat().coerceIn(0f, 1f), (it.y / h).toFloat().coerceIn(0f, 1f)) },
-                )
-                val area = QuadGeometry.areaFraction(quad)
-                if (area > MAX_AREA_FRACTION || !QuadRules.isPlausiblePage(quad, aspect = w.toFloat() / h)) continue
-                val onEdges = support.of(quad)
-                val score = onEdges * (AREA_BIAS + area)
-                seen?.add("%.2f|v%d a=%.2f e=%.2f %s".format(score, view, area, onEdges, quad.corners.joinToString(" ") { "%.2f,%.2f".format(it.x, it.y) }))
-                if (onEdges < DetectionTuning.MIN_EDGE_SUPPORT) continue
-                // Mostly edge support; area breaks ties in favour of the whole page over a panel inside it.
-                if (score > bestScore) {
-                    best = quad
-                    bestScore = score
+                for (corners in outlines(contour)) {
+                    val quad = CornerOrdering.order(
+                        corners.map { PointN((it.x / w).coerceIn(0f, 1f), (it.y / h).coerceIn(0f, 1f)) },
+                    )
+                    val area = QuadGeometry.areaFraction(quad)
+                    if (area > MAX_AREA_FRACTION || !QuadRules.isPlausiblePage(quad, aspect = w.toFloat() / h)) continue
+                    val edgeSupport = support.of(quad)
+                    val onEdges = edgeSupport.overall
+                    val score = onEdges * (AREA_BIAS + area)
+                    seen?.add("%.2f|v%d a=%.2f e=%.2f %s".format(score, view, area, onEdges, quad.corners.joinToString(" ") { "%.2f,%.2f".format(it.x, it.y) }))
+                    if (onEdges < DetectionTuning.MIN_EDGE_SUPPORT || edgeSupport.weakestSide < DetectionTuning.MIN_SIDE_SUPPORT) continue
+                    // Mostly edge support; area breaks ties in favour of the whole page over a panel inside it.
+                    if (score > bestScore) {
+                        best = quad
+                        bestScore = score
+                    }
                 }
             }
         }
@@ -126,23 +129,32 @@ public class OpenCvPageDetector @Inject constructor(
         yield(mat().also { Imgproc.morphologyEx(solid, it, Imgproc.MORPH_GRADIENT, rect(3)) }) // bright region's rim
     }
 
-    /** Four corners from a contour: its convex hull, simplified until exactly four points remain. */
-    private fun MatScope.fourCorners(contour: MatOfPoint): List<Point>? {
+    /**
+     * Candidate corners for a contour, in pixels: its convex hull simplified until exactly four points remain,
+     * and that fit squared up to the hull's straight sides. Edge support decides between them.
+     */
+    private fun MatScope.outlines(contour: MatOfPoint): List<List<PointN>> {
         val hullIdx = MatOfInt().track()
         Imgproc.convexHull(contour, hullIdx)
         val points = contour.toArray()
-        val hull = MatOfPoint2f(*hullIdx.toArray().map { points[it] }.toTypedArray()).track()
+        val outline = hullIdx.toArray().map { points[it] }
+        val hull = MatOfPoint2f(*outline.toTypedArray()).track()
         val perimeter = Imgproc.arcLength(hull, true)
         for (eps in EPSILON_STEPS) {
             val approx = MatOfPoint2f().track()
             Imgproc.approxPolyDP(hull, approx, eps * perimeter, true)
             when {
-                approx.rows() == 4 -> return approx.toArray().toList()
-                approx.rows() < 4 -> return null
+                approx.rows() == 4 -> {
+                    val rough = approx.toArray().map { it.toPointN() }
+                    return listOfNotNull(rough, SideFit.refine(outline.map { it.toPointN() }, rough))
+                }
+                approx.rows() < 4 -> return emptyList()
             }
         }
-        return null
+        return emptyList()
     }
+
+    private fun Point.toPointN() = PointN(x.toFloat(), y.toFloat())
 
     private fun MatScope.canny(src: Mat, low: Double, high: Double): Mat = mat().also { Imgproc.Canny(src, it, low, high) }
 
@@ -167,13 +179,16 @@ public class OpenCvPageDetector @Inject constructor(
     private class EdgeSupport(edges: Mat, private val w: Int, private val h: Int) {
         private val pixels = ByteArray(w * h).also { edges.get(0, 0, it) }
 
-        fun of(q: Quad): Float {
+        /** The share of the whole outline on edges, and the share for its weakest side. */
+        fun of(q: Quad): Support {
             val corners = q.corners
-            var hits = 0
-            var samples = 0
+            var total = 0f
+            var weakest = 1f
             for (i in corners.indices) {
                 val a = corners[i]
                 val b = corners[(i + 1) % corners.size]
+                var hits = 0
+                var samples = 0
                 for (s in 0 until SAMPLES_PER_SIDE) {
                     val t = 0.05f + 0.9f * s / (SAMPLES_PER_SIDE - 1)
                     val x = ((a.x + (b.x - a.x) * t) * w).toInt()
@@ -182,10 +197,15 @@ public class OpenCvPageDetector @Inject constructor(
                     samples++
                     if (pixels[y * w + x].toInt() != 0) hits++
                 }
+                val side = if (samples == 0) 0f else hits.toFloat() / samples
+                total += side
+                weakest = minOf(weakest, side)
             }
-            return if (samples == 0) 0f else hits.toFloat() / samples
+            return Support(total / corners.size, weakest)
         }
     }
+
+    private class Support(val overall: Float, val weakestSide: Float)
 
     private fun MatScope.resizeToLongEdge(src: Mat, longEdge: Int): Mat {
         val long = maxOf(src.cols(), src.rows())
@@ -215,7 +235,8 @@ public class OpenCvPageDetector @Inject constructor(
 
         /** At the 480 px analysis size: wider than a printed line, narrower than a page margin. */
         const val TEXT_ERASE_PX = 9
-        const val SUPPORT_BAND_PX = 9
+        /** How far off an edge an outline may run and still count. Wider lets lines near shadows and grain pass. */
+        const val SUPPORT_BAND_PX = 5
         const val WEAK_LOW = 10.0
         const val WEAK_HIGH = 30.0
         const val SAMPLES_PER_SIDE = 40

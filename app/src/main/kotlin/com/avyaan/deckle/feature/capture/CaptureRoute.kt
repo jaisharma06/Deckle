@@ -233,8 +233,9 @@ private fun CaptureScreen(
                 } else {
                     FrozenFrame.put(frame)
                 }
+                val turn = controller.screenToStillRotation()
                 runCatching { controller.takePicture() }
-                    .onSuccess { vm.onEvent(CaptureEvent.PictureTaken(it.path)) }
+                    .onSuccess { vm.onEvent(CaptureEvent.PictureTaken(it.path, turn)) }
                     .onFailure { vm.onEvent(CaptureEvent.PictureFailed) }
             }
             is CaptureEffect.OpenCrop -> onOpenCrop(effect.sessionId, effect.captureId, effect.imported)

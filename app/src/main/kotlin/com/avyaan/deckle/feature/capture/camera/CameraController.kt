@@ -21,6 +21,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.avyaan.deckle.domain.geometry.Rotation
 import com.avyaan.deckle.domain.settings.FlashMode
 import java.io.File
 import java.util.UUID
@@ -62,6 +63,9 @@ class CameraController(private val context: Context) {
 
     private val orientation = object : OrientationEventListener(context) {
         override fun onOrientationChanged(degrees: Int) {
+            // Analysis follows the screen, not the device: the live quad is drawn over the preview. A phone held
+            // over a page can read as sideways while the screen stays put, which would turn the outline.
+            analysis?.targetRotation = displayRotation()
             if (degrees == ORIENTATION_UNKNOWN) return
             val rotation = when (degrees) {
                 in 45 until 135 -> Surface.ROTATION_270
@@ -69,9 +73,8 @@ class CameraController(private val context: Context) {
                 in 225 until 315 -> Surface.ROTATION_90
                 else -> Surface.ROTATION_0
             }
-            // FR-16: stills and analysis follow the device; the activity itself isn't recreated (D-6).
+            // FR-16: stills follow the device; the activity itself isn't recreated (D-6).
             imageCapture?.targetRotation = rotation
-            analysis?.targetRotation = rotation
         }
     }
 
@@ -103,7 +106,7 @@ class CameraController(private val context: Context) {
             .setFlashMode(flash.toCameraX())
             .build()
 
-        val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
+        val rotation = displayRotation()
         val viewPort = ViewPort.Builder(Rational(3, 4), rotation).setScaleType(ViewPort.FILL_CENTER).build()
         val group = UseCaseGroup.Builder()
             .setViewPort(viewPort)
@@ -120,6 +123,15 @@ class CameraController(private val context: Context) {
         _hasFlash.value = camera.cameraInfo.hasFlashUnit()
         _zoom.value = camera.cameraInfo.zoomState.value?.zoomRatio ?: 1f
         orientation.enable()
+    }
+
+    private fun displayRotation(): Int = previewView.display?.rotation ?: Surface.ROTATION_0
+
+    /** How far the next still is turned from what is on screen, for carrying a live quad over to it. */
+    fun screenToStillRotation(): Rotation {
+        val still = imageCapture?.targetRotation ?: return Rotation.R0
+        // Surface.ROTATION_* count quarter turns, and so do Rotation's entries.
+        return Rotation.entries[(displayRotation() - still + 4) % 4]
     }
 
     fun unbind() {

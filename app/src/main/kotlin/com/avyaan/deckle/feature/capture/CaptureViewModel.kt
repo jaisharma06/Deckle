@@ -9,7 +9,9 @@ import com.avyaan.deckle.domain.geometry.AutoCaptureInput
 import com.avyaan.deckle.domain.geometry.AutoCaptureMachine
 import com.avyaan.deckle.domain.geometry.AutoCaptureState
 import com.avyaan.deckle.domain.geometry.Quad
+import com.avyaan.deckle.domain.geometry.QuadRotation
 import com.avyaan.deckle.domain.geometry.QuadTracker
+import com.avyaan.deckle.domain.geometry.Rotation
 import com.avyaan.deckle.domain.geometry.StabilityGate
 import com.avyaan.deckle.domain.imaging.ImageInput
 import com.avyaan.deckle.domain.imaging.PageDetector
@@ -70,7 +72,7 @@ sealed interface CaptureEvent {
     data class Detection(val result: DetectionResult) : CaptureEvent
     data object ShutterPressed : CaptureEvent
     /** The camera layer wrote the still to [path]. */
-    data class PictureTaken(val path: String) : CaptureEvent
+    data class PictureTaken(val path: String, val screenToStill: Rotation = Rotation.R0) : CaptureEvent
     data object PictureFailed : CaptureEvent
     data object CycleFlash : CaptureEvent
     data object ToggleAuto : CaptureEvent
@@ -165,7 +167,7 @@ class CaptureViewModel @Inject constructor(
         when (event) {
             is CaptureEvent.Detection -> detections.trySend(event.result)
             CaptureEvent.ShutterPressed -> fire()
-            is CaptureEvent.PictureTaken -> onPictureTaken(event.path)
+            is CaptureEvent.PictureTaken -> onPictureTaken(event.path, event.screenToStill)
             CaptureEvent.PictureFailed -> _state.update { it.copy(isCapturing = false) }
             CaptureEvent.CycleFlash -> updateSettings { it.copy(flash = it.flash.next()) }
             CaptureEvent.ToggleAuto -> updateSettings { it.copy(autoCapture = !it.autoCapture) }
@@ -245,9 +247,9 @@ class CaptureViewModel @Inject constructor(
         send(CaptureEffect.TakePicture)
     }
 
-    private fun onPictureTaken(path: String) {
+    private fun onPictureTaken(path: String, screenToStill: Rotation) {
         val session = sessionId.value ?: return
-        val liveQuad = quadAtShutter
+        val liveQuad = quadAtShutter?.let { QuadRotation.rotate(it, screenToStill) }
         val mode = _state.value.settings.captureMode
         // NV-11: the front opens a card; the back closes it and the pair goes to Review.
         val cardGroup = savedState.get<String>(KEY_CARD_GROUP)
